@@ -30,7 +30,7 @@ export type BackendEventName = keyof BackendEvents;
 /** Keyset-pagination cursor for list_events. */
 export interface EventCursor {
   before: number;
-  beforeId: string;
+  beforeId?: string;
 }
 
 /** Strict (startedAt, id) ordering shared by the demo backend, merging, and cursors. */
@@ -56,7 +56,7 @@ export interface Backend {
   updateSettings(settings: Settings): Promise<Settings>;
   /** Newest first, ordered by (startedAt desc, id desc). The cursor is the oldest event
    *  already held: results are strictly older than (before, beforeId), so events sharing a
-   *  start time are never skipped. */
+   *  start time are never skipped. Omit beforeId to exclude the entire boundary instant. */
   listEvents(cursor: EventCursor | null, limit: number): Promise<SpeechEvent[]>;
   getEvent(id: string): Promise<SpeechEvent | null>;
   search(query: SearchQuery): Promise<SearchHit[]>;

@@ -3,6 +3,7 @@ import { useEffect, useRef, useState } from "react";
 import type { DeviceInfo, McpSettings, Retention, Settings, StorageStats, Theme, VadSettings } from "../../lib/ipc/types";
 import { DEFAULT_MCP, DEFAULT_VAD } from "../../lib/ipc/types";
 import { errorMessage } from "../../lib/ipc/backend";
+import { announceClipboardIntent } from "../../lib/clipboard";
 import { formatBytes, isMac, trayWord } from "../../lib/platform";
 import { DAY, startOfDay } from "../../lib/time";
 import { useBackend, useSettings, useStatus, useStore } from "../../state/hooks";
@@ -456,6 +457,7 @@ function AssistantsGroup() {
   const copy = async () => {
     if (!command) return;
     try {
+      announceClipboardIntent();
       await navigator.clipboard.writeText(command);
       toast.show({ level: "success", message: "Command copied." });
     } catch {
