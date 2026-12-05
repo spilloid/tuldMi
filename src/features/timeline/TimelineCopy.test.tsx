@@ -40,7 +40,11 @@ function clipboardFixture() {
   return { write, writeText };
 }
 let clipboard: ReturnType<typeof clipboardFixture>;
-function nativeFixture(events: SpeechEvent[], opts: { failHistory?: boolean; historyGate?: Promise<void> } = {}) {
+function nativeFixture(events: SpeechEvent[], opts: {
+  failHistory?: boolean;
+  historyGate?: Promise<void>;
+  pauseBefore?: number;
+} = {}) {
   const shared = events.map((ev) => ({
     id: ev.id, started: ev.startedAt, device: "Fixture laptop", source: ev.source, transcript: ev.segments[0].text,
   }));
@@ -60,7 +64,8 @@ function nativeFixture(events: SpeechEvent[], opts: { failHistory?: boolean; his
           (!args.query || clip.transcript.toLowerCase().includes(args.query.toLowerCase()))).reverse();
         return { clips: clips.slice(0, 50), more: clips.length > 50 };
       };
-      return args.before !== undefined && opts.historyGate ? opts.historyGate.then(page) : page();
+      const paused = args.before !== undefined && (opts.pauseBefore === undefined || args.before === opts.pauseBefore);
+      return paused && opts.historyGate ? opts.historyGate.then(page) : page();
     }
     throw new Error(`Unexpected command: ${cmd}`);
   });
@@ -248,6 +253,29 @@ describe("transcript copy from the desktop routes", () => {
     expect(screen.queryByText("Transcript ready to copy.")).toBeNull();
     expect(clipboard.write).not.toHaveBeenCalled();
     expect(clipboard.writeText).not.toHaveBeenCalled();
+  });
+
+  it("lets an open custom range retry before the canceled IPC returns", async () => {
+    window.location.hash = "#/library";
+    const gate = pausedPage();
+    const invoke = nativeFixture([recording(1, now - 15 * MINUTE), recording(2, now - MINUTE)], { ...gate, pauseBefore: now });
+    render(<App />);
+    await screen.findByText("Synthetic line 1.");
+    fireEvent.click(screen.getByText("Copy time range…", { selector: "button" }));
+    const dialog = screen.getByRole("dialog", { name: "Copy a time range" });
+    fireEvent.click(within(dialog).getByRole("button", { name: "Copy transcript" }));
+    await waitFor(() => expect(invoke).toHaveBeenCalledWith("library_clips",
+      { query: "", before: now, beforeId: "00000000-0000-0000-0000-000000000000" }));
+
+    await act(async () => { fireEvent(window, new Event("blur")); });
+    fireEvent.change(within(dialog).getByLabelText("End"), { target: { value: "2026-12-05T11:55" } });
+    fireEvent.click(within(dialog).getByRole("button", { name: "Copy transcript" }));
+    const prepared = await screen.findByText("Copy prepared transcript", { selector: "button" });
+    await act(async () => gate.resume());
+    fireEvent.click(prepared);
+    expect(clipboard.writeText).toHaveBeenCalledTimes(1);
+    expect(clipboard.writeText.mock.calls[0][0]).toContain("Synthetic line 1.");
+    expect(clipboard.writeText.mock.calls[0][0]).not.toContain("Synthetic line 2.");
   });
 
   it("disables copy during the filter debounce and only copies the newly applied shared search", async () => {

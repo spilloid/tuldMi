@@ -74,13 +74,19 @@ export function useHistoryCopy() {
     const controller = new AbortController();
     const { signal } = controller;
     const cancelRequest = () => { if (pending.current === controller) cancelCopy(); };
+    let stopWaiting: (() => void) | undefined;
     request?.addEventListener("abort", cancelRequest, { once: true });
     try {
       const result = read(signal);
       if (typeof result === "string") return copy(result, what);
       pending.current = controller;
       setBusy(true);
-      const value = await result;
+      // Leaving the IPC call in flight must not keep the dialog's submission pending.
+      const cancelled = new Promise<never>((_, reject) => {
+        stopWaiting = () => reject(signal.reason);
+        signal.addEventListener("abort", stopWaiting, { once: true });
+      });
+      const value = await Promise.race([result, cancelled]);
       signal.throwIfAborted();
       if (!value) return copy(value, what);
       ready.current = { text: value, what };
@@ -90,6 +96,7 @@ export function useHistoryCopy() {
       if (!signal.aborted) toast.show({ level: "error", message: "Couldn't read the transcript history. Try copying again.", key: "copy" });
       return false;
     } finally {
+      if (stopWaiting) signal.removeEventListener("abort", stopWaiting);
       request?.removeEventListener("abort", cancelRequest);
       if (pending.current === controller) {
         pending.current = null;
