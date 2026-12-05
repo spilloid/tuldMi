@@ -18,6 +18,8 @@ export const IN_APP_SHORTCUTS: { group: string; items: [string, string][] }[] = 
     items: [
       ["J", "Next event"],
       ["K", "Previous event"],
+      ["Shift+J|Shift+K", "Extend transcript selection"],
+      ["CommandOrControl+C", "Copy selected transcript"],
       ["Enter", "Expand or collapse"],
       ["Space", "Play or pause"],
       ["L|End", "Back to live"],

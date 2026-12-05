@@ -242,9 +242,12 @@ export function stamp(t: number): string {
 
 /** Events as copyable transcript text: one "[time] Speaker: text" line per speaker run. */
 export function transcriptText(events: SpeechEvent[]): string {
-  const lines: string[] = [];
+  const lines: { at: number; label: string; text: string }[] = [];
   for (const ev of [...events].sort(compareEvents)) {
-    for (const run of speakerRuns(ev)) lines.push(`[${stamp(ev.startedAt + run.startMs)}] ${run.label}: ${run.text}`);
+    for (const run of speakerRuns(ev)) lines.push({ at: ev.startedAt + run.startMs, label: run.label, text: run.text });
   }
-  return lines.join("\n");
+  return lines
+    .sort((a, b) => a.at - b.at)
+    .map(({ at, label, text }) => `[${stamp(at)}] ${label}: ${text}`)
+    .join("\n");
 }

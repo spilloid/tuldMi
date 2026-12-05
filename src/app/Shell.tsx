@@ -28,8 +28,8 @@ export function Shell() {
   const player = usePlayer();
   const reduced = useReducedMotion();
   const { events } = useTimeline();
-  const refs = useRef({ ui, player, events, backend });
-  refs.current = { ui, player, events, backend };
+  const refs = useRef({ ui, player, events, backend, view: route.view });
+  refs.current = { ui, player, events, backend, view: route.view };
 
   // URL-driven overlays (for screenshots and deep links).
   useEffect(() => {
@@ -58,7 +58,7 @@ export function Shell() {
   // Global shortcuts.
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      const { ui, player, events, backend } = refs.current;
+      const { ui, player, events, backend, view } = refs.current;
       if (isModKey(e) && !e.altKey && e.key.toLowerCase() === "k") {
         e.preventDefault();
         ui.setPaletteOpen(!ui.paletteOpen);
@@ -88,6 +88,7 @@ export function Shell() {
         if (a.ok) player.toggle(ev);
         else toast.show({ level: "info", message: a.message, key: "noaudio", duration: 2600 });
       } else if (e.key === "Escape" && !e.ctrlKey) {
+        if (view === "timeline" && ui.rangeAnchor) return;
         if (player.eventId || ui.selectedId) {
           player.stop();
           ui.select(null);

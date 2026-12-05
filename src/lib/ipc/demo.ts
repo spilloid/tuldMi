@@ -243,7 +243,7 @@ export class DemoBackend implements Backend {
 
   async listEvents(cursor: EventCursor | null, limit: number) {
     const list = this.events
-      .filter((e) => !cursor || compareEvents(e, { startedAt: cursor.before, id: cursor.beforeId }) < 0)
+      .filter((e) => !cursor || compareEvents(e, { startedAt: cursor.before, id: cursor.beforeId ?? "" }) < 0)
       .sort((a, b) => compareEvents(b, a))
       .slice(0, limit);
     return structuredClone(list);

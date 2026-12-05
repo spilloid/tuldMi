@@ -36,8 +36,11 @@ offloads queued speech to OpenAI or your own authenticated service.
 - **Music isn't transcribed** (on by default): music and singing with nobody talking show as a
   collapsed Music row instead of lyrics, judged on your computer by a small bundled classifier.
   Speech over music is still transcribed, and **Transcribe anyway** fixes a wrong call.
-- **Copy what was said**: Shift+click to select a stretch of the timeline and copy it, or copy a
-  whole conversation, as timestamped `[time] Speaker: text` lines.
+- **Copy what was said**: copy the latest or selected conversation from the timeline toolbar,
+  or use **Copy conversation** on a conversation header. **Copy last 30 min** looks back from
+  now. **Copy time range…** includes recordings started at or after Start and before End
+  in your local time, including older history. Shift+click or Shift+J/K extends a row selection,
+  and Cmd/Ctrl+C copies it. Copied lines include timestamps and speakers.
 - **Instant full-text search** (SQLite FTS5) with highlights, Me/Remote and date filters, speaker
   names, and jump-to-moment.
 - **Playback** of retained audio with a scrubbable waveform and speed control.
