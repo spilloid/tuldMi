@@ -4,8 +4,9 @@ title: Install and first run
 
 # Install and first run
 
-tuldMi runs on **Windows 11 (x64)** and, as a preview, on **macOS 15.4 or later on Apple Silicon**.
+tuldMi runs on **Windows 11 (x64)** and, as a preview, on **macOS 15.4 or later on Apple Silicon and Intel**.
 Windows 10 is unverified: it should work, but it hasn't been tested. Linux is not supported yet.
+
 On a Mac, skip to [macOS](#macos); the setup steps and everyday use are the same.
 
 ## 1. Download
@@ -54,9 +55,11 @@ The first launch walks you through seven short steps:
 
 ## macOS
 
-1. Download `tuldMi_<version>_aarch64.dmg` and its `.sha256` file from the
-   [latest release](https://github.com/spilloid/tuldMi/releases/latest). Optionally verify it, from
-   your Downloads folder: `shasum -a 256 -c tuldMi_*_aarch64.dmg.sha256` should print `OK`.
+1. Download the disk image and its matching `.sha256` file. On Apple Silicon, use
+   `tuldMi_<version>_aarch64.dmg` from the [latest release](https://github.com/spilloid/tuldMi/releases/latest).
+   On Intel, use `tuldMi_<version>_x64.dmg` from the separate
+   [Intel preview](https://github.com/spilloid/tuldMi/releases/tag/intel-preview-0.7.0-20261205).
+   From your Downloads folder, `shasum -a 256 -c tuldMi_*.dmg.sha256` should print `OK`.
 2. Open the disk image and drag **tuldMi** to **Applications**.
 3. The app is ad-hoc signed but **not notarized** yet (no Apple Developer ID), so the first open is
    blocked: open tuldMi once, dismiss the warning, then go to **System Settings → Privacy &
