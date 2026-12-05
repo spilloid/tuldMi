@@ -9,7 +9,7 @@ interface UiState {
   revealSeq: number;
   paletteOpen: boolean;
   shortcutsOpen: boolean;
-  /** Shift+click range on the timeline: from the anchor event to `rangeTo` (inclusive). */
+  /** Timeline range from the anchor event to `rangeTo` (inclusive). */
   rangeAnchor: string | null;
   rangeTo: string | null;
 }
@@ -22,7 +22,7 @@ interface UiApi extends UiState {
   setPaletteOpen(v: boolean): void;
   setShortcutsOpen(v: boolean): void;
   /** Extend a range from the selected event (or `id` itself) to `id`. */
-  selectRange(id: string): void;
+  selectRange(id: string, opts?: { reveal?: boolean }): void;
   clearRange(): void;
 }
 
@@ -44,8 +44,14 @@ export function UiProvider({ children, initial }: { children: ReactNode; initial
   const select = useCallback((id: string | null, opts?: { reveal?: boolean }) => {
     setState((s) => ({ ...s, selectedId: id, revealSeq: opts?.reveal ? s.revealSeq + 1 : s.revealSeq, rangeAnchor: null, rangeTo: null }));
   }, []);
-  const selectRange = useCallback((id: string) => {
-    setState((s) => ({ ...s, rangeAnchor: s.rangeAnchor ?? s.selectedId ?? id, rangeTo: id, selectedId: id }));
+  const selectRange = useCallback((id: string, opts?: { reveal?: boolean }) => {
+    setState((s) => ({
+      ...s,
+      rangeAnchor: s.rangeAnchor ?? s.selectedId ?? id,
+      rangeTo: id,
+      selectedId: id,
+      revealSeq: opts?.reveal ? s.revealSeq + 1 : s.revealSeq,
+    }));
   }, []);
   const clearRange = useCallback(() => setState((s) => (s.rangeAnchor ? { ...s, rangeAnchor: null, rangeTo: null } : s)), []);
   const toggleExpanded = useCallback((id: string, force?: boolean) => {
@@ -61,7 +67,7 @@ export function UiProvider({ children, initial }: { children: ReactNode; initial
     setState((s) => {
       const next = new Set(s.expanded);
       next.add(id);
-      return { ...s, selectedId: id, expanded: next, flashId: id, revealSeq: s.revealSeq + 1, paletteOpen: false };
+      return { ...s, selectedId: id, expanded: next, flashId: id, revealSeq: s.revealSeq + 1, paletteOpen: false, rangeAnchor: null, rangeTo: null };
     });
     setTimeout(() => setState((s) => (s.flashId === id ? { ...s, flashId: null } : s)), 1900);
   }, []);

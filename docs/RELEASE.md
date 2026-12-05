@@ -71,3 +71,20 @@ gh release create v<version> --prerelease --title "tuldMi v<version>" --notes-fi
 
 Publish as a prerelease, download the public asset, verify its SHA-256 and that it installs and
 launches, then promote.
+
+## Preview downloads
+
+Use `shared-library-preview-<version>-<YYYYMMDD>` for a dated shared-library and desktop
+prerelease. Use `intel-preview-<version>-<YYYYMMDD>` for an Intel-only prerelease. Both tag
+formats keep the stable download channel and standard version gate intact. Publish a new dated
+tag for a new build and keep previously published preview tags and assets intact.
+
+Build each listed platform from the exact tagged source. The standard Apple Silicon workflow,
+the hosted Intel preview workflow, and the Windows shared-library preview workflow provide
+separate artifact evidence. Verify every uploaded checksum and report which install, launch,
+inference, and hardware checks ran. A hosted run does not cover physical microphone and
+system-audio permissions, native clipboard acceptance, or the live two-device workflow.
+Include only verified platform assets. Label preview Windows installers as unsigned when
+Authenticode checks report `NotSigned`, and keep signed installers on the stable channel.
+Attach Mac disk images with their checksums and describe ad-hoc signing and notarization
+separately.

@@ -2,6 +2,19 @@
 
 All notable changes to tuldMi are documented here. Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions follow [SemVer](https://semver.org/).
 
+## 0.7.0 shared-library preview — 2026-12-05
+
+- Optional Authentik-backed shared storage combines acknowledged transcriptions from multiple
+  laptops. The shared timeline supports search, playback, and deletion. Local recording and
+  transcription remain available.
+- Copy the newest or selected conversation, the last 30 minutes, or a custom local-time range.
+  Copied lines are chronological. Shared clips include the laptop and audio source. When a
+  range needs more history, **Copy prepared transcript** appears when the complete range is ready.
+- Keyboard selection with Shift+J/K preserves normal text copying. Shared copies follow the
+  applied search filter, and the range dialog distinguishes the two occurrences of a local
+  time when clocks fall back.
+- Preview downloads are published separately from the signed stable Windows installer.
+
 ## [0.6.0] — 2026-11-15
 
 ### Added

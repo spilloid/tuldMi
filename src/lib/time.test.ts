@@ -141,9 +141,9 @@ describe("separated speakers", () => {
 
   it("copies events as one timestamped line per speaker run, in time order", () => {
     const a = { ...ev(at, 6000, "system"), segments: [seg(0, "Ship it.", dana), seg(2500, "Agreed.", two)] };
-    const b = { ...ev(at + 7000, 1000, "mic"), segments: [seg(0, "Done.")] };
+    const b = { ...ev(at + 1200, 1000, "mic"), segments: [seg(0, "Done.")] };
     expect(transcriptText([b, a])).toBe(
-      ["[2026-10-09 14:02:11] Dana: Ship it.", "[2026-10-09 14:02:13] Speaker 2: Agreed.", "[2026-10-09 14:02:18] Me: Done."].join("\n"),
+      ["[2026-10-09 14:02:11] Dana: Ship it.", "[2026-10-09 14:02:12] Me: Done.", "[2026-10-09 14:02:13] Speaker 2: Agreed."].join("\n"),
     );
   });
 });

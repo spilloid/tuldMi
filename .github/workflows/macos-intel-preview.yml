@@ -1,0 +1,96 @@
+name: macOS Intel preview
+on:
+  pull_request:
+    paths: [.github/workflows/macos-intel-preview.yml]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  bundle:
+    runs-on: macos-15-intel
+    timeout-minutes: 75
+    env:
+      MACOSX_DEPLOYMENT_TARGET: '15.4'
+      RUSTUP_TOOLCHAIN: stable
+      GGML_NATIVE: 'OFF'
+      CMAKE_POLICY_VERSION_MINIMUM: '3.5'
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+      - name: Require Intel macOS and Metal compiler
+        run: |
+          test "$(uname -m)" = x86_64
+          if ! xcrun -sdk macosx -find metal; then
+            xcodebuild -downloadComponent MetalToolchain
+            xcrun -sdk macosx -find metal
+          fi
+          dir="$(xcode-select -p)/Toolchains/XcodeDefault.xctoolchain/usr/lib"
+          test -f "$dir/libclang.dylib"
+          echo "LIBCLANG_PATH=$dir" >> "$GITHUB_ENV"
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: x86_64-apple-darwin
+      - uses: Swatinem/rust-cache@v2
+      - run: npm ci --no-audit --no-fund
+      - name: Verify real synthetic speech and CPU fallback
+        run: bash scripts/verify-macos-gpu.sh auto
+      - name: Build the Intel app and disk image
+        run: |
+          node scripts/build-sidecars.mjs x86_64-apple-darwin
+          npx tauri build --ci --target x86_64-apple-darwin --bundles app,dmg --config src-tauri/tauri.bundle.conf.json -- --locked
+      - name: Verify the signed bundle and launch
+        run: |
+          set -euo pipefail
+          version="$(node -p "require('./package.json').version")"
+          bundle=target/x86_64-apple-darwin/release/bundle
+          app="$bundle/macos/tuldMi.app"
+          dmg="$bundle/dmg/tuldMi_${version}_x64.dmg"
+          test -f "$dmg"
+          codesign --verify --deep --strict "$app"
+          test "$(plutil -extract CFBundleShortVersionString raw "$app/Contents/Info.plist")" = "$version"
+          test "$(plutil -extract LSMinimumSystemVersion raw "$app/Contents/Info.plist")" = 15.4
+          plutil -extract NSMicrophoneUsageDescription raw "$app/Contents/Info.plist"
+          plutil -extract NSAudioCaptureUsageDescription raw "$app/Contents/Info.plist"
+          exe="$app/Contents/MacOS/$(plutil -extract CFBundleExecutable raw "$app/Contents/Info.plist")"
+          for binary in "$exe" "$app/Contents/MacOS/tuldmi-mcp" "$app/Contents/MacOS/tuldmi-speakers"; do
+            test "$(lipo -archs "$binary")" = x86_64
+          done
+          for sidecar in tuldmi-mcp tuldmi-speakers; do
+            test "$("$app/Contents/MacOS/$sidecar" --version)" = "$sidecar $version"
+          done
+          set +e; "$exe" --pause; code=$?; set -e
+          test "$code" = 3
+          "$exe" > intel-launch.log 2>&1 &
+          pid=$!
+          trap 'kill "$pid" 2>/dev/null || true' EXIT
+          logs="$HOME/Library/Application Support/com.spillerstech.tuldmi/logs"
+          started=
+          for _ in $(seq 1 90); do
+            sleep 1
+            kill -0 "$pid" 2>/dev/null || break
+            if grep -qs "tuldMi ready" "$logs/"tuldmi.log*; then started=1; break; fi
+          done
+          test -n "$started" || { cat intel-launch.log; exit 1; }
+          hdiutil verify "$dmg"
+          mkdir -p intel-preview
+          cp "$dmg" intel-preview/
+          (cd intel-preview && shasum -a 256 "tuldMi_${version}_x64.dmg" > "tuldMi_${version}_x64.dmg.sha256")
+      - uses: actions/upload-artifact@v4
+        with:
+          name: tuldMi-macos-intel-preview
+          path: intel-preview/
+          if-no-files-found: error
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: tuldMi-macos-intel-validation
+          path: |
+            intel-launch.log
+            scratch/gpu-validation/*.log
+            scratch/gpu-validation/*.txt
+          if-no-files-found: warn
