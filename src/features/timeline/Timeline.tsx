@@ -4,7 +4,7 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } fr
 import type { SpeechEvent } from "../../lib/ipc/types";
 import { Button } from "../../components/ui/Button";
 import type { Conversation } from "../../lib/time";
-import { buildTimeline, clock, dayKey, dayLabel, humanDuration, participants, speakerKeys, speakerOrder, transcriptText } from "../../lib/time";
+import { buildTimeline, clock, dayKey, dayLabel, humanDuration, participants, speakerKeys, speakerOrder, startOfDay, transcriptText } from "../../lib/time";
 import { isMac } from "../../lib/platform";
 import { DayIndex } from "./DayIndex";
 import { isTypingTarget, overlayOpen, plain } from "../../lib/keys";
@@ -44,9 +44,14 @@ export function Timeline({ routeEventId }: { routeEventId?: string }) {
   const flat = useMemo(() => events.map((e) => e.id), [events]);
   const actions = useEventActions();
   const backend = useBackend();
-  const { busy: copyingHistory, copyHistory } = useHistoryCopy();
+  const { busy: copyingHistory, prepared, copyPrepared, copyHistory } = useHistoryCopy();
+  // The store keeps one contiguous suffix; a strictly earlier event also covers same-time ties.
+  const hasLoadedSince = (from: number) =>
+    !loading && !error && (!hasMore || (events[0]?.startedAt ?? Infinity) < from);
   const copyWhole = (conversation: Conversation) =>
-    copyHistory(async (signal) => transcriptText(await loadConversation(backend, conversation, signal)), "Conversation");
+    copyHistory((signal) => hasLoadedSince(startOfDay(conversation.startedAt))
+      ? transcriptText(conversation.events)
+      : loadConversation(backend, conversation, signal).then(transcriptText), "Conversation");
 
   // Row selection spans every event between the anchor and the target, in timeline order.
   const range = useMemo(() => {
@@ -60,8 +65,8 @@ export function Timeline({ routeEventId }: { routeEventId?: string }) {
   const copyRange = useCallback(async () => {
     if (range?.length) await actions.copyTranscript(range, range.length === 1 ? "Event" : `${range.length} events`);
   }, [range, actions]);
-  const copyRef = useRef({ range, copyRange, copyingHistory });
-  copyRef.current = { range, copyRange, copyingHistory };
+  const copyRef = useRef({ range, copyRange });
+  copyRef.current = { range, copyRange };
 
   // ---- scroll bookkeeping ------------------------------------------------------------------
 
@@ -174,10 +179,10 @@ export function Timeline({ routeEventId }: { routeEventId?: string }) {
     const onKey = (e: KeyboardEvent) => {
       if (e.defaultPrevented || isTypingTarget(e.target) || overlayOpen()) return;
       const u = uiRef.current;
-      const { range, copyRange, copyingHistory } = copyRef.current;
+      const { range, copyRange } = copyRef.current;
       const selectingText = !!window.getSelection()?.toString();
       // A range is selected: Ctrl/⌘+C copies it (unless the user selected text), Escape clears.
-      if (range && !copyingHistory && (e.ctrlKey || e.metaKey) && !e.altKey && !e.shiftKey && e.key.toLowerCase() === "c" && !selectingText) {
+      if (range && (e.ctrlKey || e.metaKey) && !e.altKey && !e.shiftKey && e.key.toLowerCase() === "c" && !selectingText) {
         e.preventDefault();
         void copyRange();
         return;
@@ -226,7 +231,10 @@ export function Timeline({ routeEventId }: { routeEventId?: string }) {
         <div className="mx-auto flex w-full max-w-[820px] justify-end px-6 pt-2 max-[1100px]:px-4">
           <TimeRangeCopy
             busy={copyingHistory}
-            copyWindow={(window, label) => copyHistory(async (signal) => transcriptText(await loadLocalWindow(backend, window, signal)), label)}
+            copyPrepared={prepared ? copyPrepared : undefined}
+            copyWindow={({ from, to }, label, request) => copyHistory((signal) => hasLoadedSince(from)
+              ? transcriptText(events.filter((ev) => ev.startedAt >= from && ev.startedAt < to))
+              : loadLocalWindow(backend, { from, to }, signal).then(transcriptText), label, request)}
           >
             {conversationToCopy?.kind === "conversation" && (
               <Button
@@ -311,7 +319,6 @@ export function Timeline({ routeEventId }: { routeEventId?: string }) {
               </span>
               <button
                 type="button"
-                disabled={copyingHistory}
                 onClick={() => void copyRange()}
                 className="ml-1.5 inline-flex h-7 items-center gap-1.5 rounded-full bg-accent px-3 font-medium text-on-accent hover:bg-accent-strong disabled:opacity-45"
               >

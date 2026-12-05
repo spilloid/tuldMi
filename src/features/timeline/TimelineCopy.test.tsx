@@ -1,12 +1,13 @@
 // @vitest-environment jsdom
 import { clearMocks, mockIPC } from "@tauri-apps/api/mocks";
-import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { App } from "../../app/App";
 import { compareEvents } from "../../lib/ipc/backend";
 import { DEFAULT_SETTINGS } from "../../lib/ipc/types";
 import type { SpeechEvent } from "../../lib/ipc/types";
 import { MINUTE, stamp, startOfDay } from "../../lib/time";
+import { localMinuteChoices } from "./localTime";
 
 vi.mock("../../components/viz/RecordingIndicator", () => ({ RecordingIndicator: () => null }));
 vi.mock("../../components/viz/LiveMeter", () => ({ LiveMeter: () => null }));
@@ -33,22 +34,13 @@ function recording(index: number, startedAt: number): SpeechEvent {
 }
 
 type CursorArgs = { before?: number; beforeId?: string; limit?: number; query?: string };
-class FixtureBlob {
-  constructor(readonly parts: string[]) {}
-}
-class FixtureClipboardItem {
-  constructor(readonly items: Record<string, Promise<FixtureBlob>>) {}
-}
 function clipboardFixture() {
   const writeText = vi.fn(async (_: string) => {});
-  const write = vi.fn(async (items: FixtureClipboardItem[]) => {
-    const blob = await items[0].items["text/plain"];
-    await writeText(blob.parts.join(""));
-  });
+  const write = vi.fn();
   return { write, writeText };
 }
 let clipboard: ReturnType<typeof clipboardFixture>;
-function nativeFixture(events: SpeechEvent[], opts: { failHistory?: boolean } = {}) {
+function nativeFixture(events: SpeechEvent[], opts: { failHistory?: boolean; historyGate?: Promise<void> } = {}) {
   const shared = events.map((ev) => ({
     id: ev.id, started: ev.startedAt, device: "Fixture laptop", source: ev.source, transcript: ev.segments[0].text,
   }));
@@ -62,9 +54,13 @@ function nativeFixture(events: SpeechEvent[], opts: { failHistory?: boolean } = 
       if (opts.failHistory && args.beforeId) throw new Error("History unavailable");
       const matches = (ev: { startedAt: number; id: string }) =>
         args.before === undefined || compareEvents(ev, { startedAt: args.before, id: args.beforeId ?? "" }) < 0;
-      if (cmd === "list_events") return events.filter(matches).sort((a, b) => compareEvents(b, a)).slice(0, args.limit);
-      const clips = shared.filter((clip) => matches({ startedAt: clip.started, id: clip.id })).reverse();
-      return { clips: clips.slice(0, 50), more: clips.length > 50 };
+      const page = () => {
+        if (cmd === "list_events") return events.filter(matches).sort((a, b) => compareEvents(b, a)).slice(0, args.limit);
+        const clips = shared.filter((clip) => matches({ startedAt: clip.started, id: clip.id }) &&
+          (!args.query || clip.transcript.toLowerCase().includes(args.query.toLowerCase()))).reverse();
+        return { clips: clips.slice(0, 50), more: clips.length > 50 };
+      };
+      return args.before !== undefined && opts.historyGate ? opts.historyGate.then(page) : page();
     }
     throw new Error(`Unexpected command: ${cmd}`);
   });
@@ -75,8 +71,6 @@ function nativeFixture(events: SpeechEvent[], opts: { failHistory?: boolean } = 
 beforeEach(() => {
   vi.spyOn(Date, "now").mockReturnValue(now);
   vi.spyOn(navigator, "platform", "get").mockReturnValue("MacIntel");
-  vi.stubGlobal("Blob", FixtureBlob);
-  vi.stubGlobal("ClipboardItem", FixtureClipboardItem);
   vi.stubGlobal("IntersectionObserver", class { observe() {} disconnect() {} });
   vi.stubGlobal("matchMedia", (query: string) => ({ matches: query.includes("reduced-motion"), addEventListener() {}, removeEventListener() {} }));
   vi.stubGlobal("CSS", { escape: (text: string) => text });
@@ -98,6 +92,17 @@ afterEach(async () => {
   vi.unstubAllGlobals();
 });
 
+async function commitPreparedCopy() {
+  const copy = await screen.findByText("Copy prepared transcript", { selector: "button" }, { timeout: 5_000 });
+  fireEvent.click(copy);
+}
+
+function pausedPage() {
+  let resume!: () => void;
+  const historyGate = new Promise<void>((resolve) => { resume = resolve; });
+  return { historyGate, resume };
+}
+
 describe("transcript copy from the desktop routes", () => {
   const conversation = Array.from({ length: 210 }, (_, i) => recording(i + 1, now - 28 * MINUTE + Math.floor(i / 3) * 24_000));
 
@@ -109,7 +114,9 @@ describe("transcript copy from the desktop routes", () => {
     const row = (await screen.findByText("Synthetic line 210.")).closest("section")!;
     expect(screen.queryByText("Synthetic line 1.")).toBeNull();
     fireEvent.click(within(row).getByText("Copy conversation", { selector: "button" }));
-    expect(clipboard.write).toHaveBeenCalledTimes(1);
+    expect(clipboard.write).not.toHaveBeenCalled();
+    expect(clipboard.writeText).not.toHaveBeenCalled();
+    await commitPreparedCopy();
     await waitFor(() => expect(clipboard.writeText).toHaveBeenCalledTimes(1), { timeout: 5_000 });
     const copied = clipboard.writeText.mock.calls[0][0].split("\n");
     expect(copied).toHaveLength(210);
@@ -123,6 +130,7 @@ describe("transcript copy from the desktop routes", () => {
     nativeFixture([recording(998, now - 90 * MINUTE), recording(999, now - 30 * MINUTE), ...conversation, recording(1000, now)]);
     render(<App />);
     fireEvent.click(await screen.findByText("Copy last 30 min", { selector: "button" }));
+    await commitPreparedCopy();
     await waitFor(() => expect(clipboard.writeText).toHaveBeenCalledTimes(1), { timeout: 5_000 });
     const copied = clipboard.writeText.mock.calls[0][0].split("\n");
     expect(copied).toHaveLength(211);
@@ -136,23 +144,23 @@ describe("transcript copy from the desktop routes", () => {
     fireEvent.change(within(dialog).getByLabelText("End"), { target: { value: "2026-12-05T10:28" } });
     fireEvent.click(within(dialog).getByRole("button", { name: "Copy transcript" }));
     expect(within(dialog).getByRole("alert").textContent).toContain("after the start time");
-    expect(clipboard.write).toHaveBeenCalledTimes(1);
+    expect(clipboard.writeText).toHaveBeenCalledTimes(1);
     fireEvent.change(within(dialog).getByLabelText("End"), { target: { value: "2026-12-05T10:31" } });
     fireEvent.click(within(dialog).getByRole("button", { name: "Copy transcript" }));
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    await commitPreparedCopy();
     await waitFor(() => expect(clipboard.writeText).toHaveBeenCalledTimes(2), { timeout: 5_000 });
     expect(clipboard.writeText.mock.calls[1][0]).toContain("Synthetic line 998.");
     await waitFor(() => expect(document.activeElement).toBe(trigger));
   });
 
-  it("offers a fresh clipboard click if the webview rejects the deferred write", async () => {
+  it("copies a complete loaded conversation in one click", async () => {
     nativeFixture([recording(1, now - 20 * MINUTE), recording(2, now - 10 * MINUTE)]);
-    clipboard.write.mockRejectedValueOnce(new DOMException("Clipboard permission denied", "NotAllowedError"));
     render(<App />);
     fireEvent.click(await screen.findByText("Synthetic line 1."));
     fireEvent.click(screen.getByText("Copy selected conversation", { selector: "button" }));
-    expect(clipboard.writeText).not.toHaveBeenCalled();
-    fireEvent.click(await screen.findByText("Copy transcript", { selector: "button" }));
-    await screen.findByText("Conversation copied");
+    expect(clipboard.writeText).toHaveBeenCalledTimes(1);
+    expect(clipboard.write).not.toHaveBeenCalled();
     expect(clipboard.writeText.mock.calls[0][0]).toContain("Synthetic line 1.");
     expect(clipboard.writeText.mock.calls[0][0]).not.toContain("Synthetic line 2.");
   });
@@ -189,6 +197,7 @@ describe("transcript copy from the desktop routes", () => {
     await screen.findByText("Synthetic line 120.");
     expect(screen.queryByText("Synthetic line 1.")).toBeNull();
     fireEvent.click(screen.getByText("Copy last 30 min", { selector: "button" }));
+    await commitPreparedCopy();
     await waitFor(() => expect(clipboard.writeText).toHaveBeenCalledTimes(1), { timeout: 5_000 });
     const copied = clipboard.writeText.mock.calls[0][0].split("\n");
     expect(copied).toHaveLength(120);
@@ -203,5 +212,88 @@ describe("transcript copy from the desktop routes", () => {
     fireEvent.click(await screen.findByText("Copy latest conversation", { selector: "button" }));
     await screen.findByText("Couldn't read the transcript history. Try copying again.");
     expect(clipboard.writeText).not.toHaveBeenCalled();
+  });
+
+  it.each(["Cancel", "Escape", "Close"])("retires a custom range read when dismissed via %s", async (method) => {
+    window.location.hash = "#/library";
+    const gate = pausedPage();
+    nativeFixture([recording(1, now - 15 * MINUTE)], gate);
+    render(<App />);
+    await screen.findByText("Synthetic line 1.");
+    const trigger = screen.getByText("Copy time range…", { selector: "button" });
+    fireEvent.click(trigger);
+    const dialog = screen.getByRole("dialog", { name: "Copy a time range" });
+    fireEvent.click(within(dialog).getByRole("button", { name: "Copy transcript" }));
+    await within(dialog).findByText("Preparing…");
+    if (method === "Escape") fireEvent.keyDown(within(dialog).getByLabelText("Start"), { key: "Escape" });
+    else fireEvent.click(within(dialog).getByRole("button", { name: method }));
+    await waitFor(() => expect(document.activeElement).toBe(trigger));
+    await act(async () => gate.resume());
+    expect(screen.queryByText("Transcript ready to copy.")).toBeNull();
+    expect(clipboard.write).not.toHaveBeenCalled();
+    expect(clipboard.writeText).not.toHaveBeenCalled();
+  });
+
+  it.each(["copy", "cut", "blur", "tuldmi:clipboard-intent"])("retires a late history reply after a newer %s", async (kind) => {
+    window.location.hash = "#/library";
+    const gate = pausedPage();
+    const invoke = nativeFixture([recording(1, now - 15 * MINUTE)], gate);
+    render(<App />);
+    const text = await screen.findByText("Synthetic line 1.");
+    fireEvent.click(screen.getByText("Copy last 30 min", { selector: "button" }));
+    await waitFor(() => expect(invoke).toHaveBeenCalledWith("library_clips",
+      { query: "", before: now, beforeId: "00000000-0000-0000-0000-000000000000" }));
+    fireEvent(kind === "copy" || kind === "cut" ? text : window, new Event(kind, { bubbles: true }));
+    await act(async () => gate.resume());
+    expect(screen.queryByText("Transcript ready to copy.")).toBeNull();
+    expect(clipboard.write).not.toHaveBeenCalled();
+    expect(clipboard.writeText).not.toHaveBeenCalled();
+  });
+
+  it("disables copy during the filter debounce and only copies the newly applied shared search", async () => {
+    window.location.hash = "#/library";
+    const gate = pausedPage();
+    const invoke = nativeFixture([recording(1, now - 15 * MINUTE), recording(2, now - 10 * MINUTE)], gate);
+    render(<App />);
+    await screen.findByText("Synthetic line 1.");
+    const copy = screen.getByText("Copy last 30 min", { selector: "button" }) as HTMLButtonElement;
+    fireEvent.click(copy);
+    await waitFor(() => expect(invoke).toHaveBeenCalledWith("library_clips",
+      { query: "", before: now, beforeId: "00000000-0000-0000-0000-000000000000" }));
+    fireEvent.change(screen.getByLabelText("Search shared transcripts"), { target: { value: "Line 2." } });
+    expect(copy.disabled).toBe(true);
+    await act(async () => gate.resume());
+    expect(screen.queryByText("Transcript ready to copy.")).toBeNull();
+    await waitFor(() => expect(screen.queryByText("Synthetic line 1.")).toBeNull());
+    fireEvent.click(screen.getByText("Copy last 30 min", { selector: "button" }));
+    await commitPreparedCopy();
+    const result = clipboard.writeText.mock.calls[0][0];
+    expect(result).toContain("Synthetic line 2.");
+    expect(result).not.toContain("Synthetic line 1.");
+  });
+
+  const fallback = localMinuteChoices("2026-11-01T01:15");
+  it.skipIf(fallback.length !== 2)("keeps the second default occurrence through a fall-back and requires an edited choice", async () => {
+    const end = fallback[1];
+    const start = end - 30 * MINUTE;
+    vi.spyOn(Date, "now").mockReturnValue(end);
+    nativeFixture([recording(1, start), recording(2, end - MINUTE), recording(3, end)]);
+    render(<App />);
+    const trigger = await screen.findByText("Copy time range…", { selector: "button" });
+    fireEvent.click(trigger);
+    expect((screen.getByLabelText("Start offset") as HTMLSelectElement).value).toBe(String(start));
+    expect((screen.getByLabelText("End offset") as HTMLSelectElement).value).toBe(String(end));
+
+    const startInput = screen.getByLabelText("Start");
+    fireEvent.change(startInput, { target: { value: "2026-11-01T01:44" } });
+    const offset = screen.getByLabelText("Start offset") as HTMLSelectElement;
+    expect(offset.value).toBe("");
+    expect(offset.validity.valueMissing).toBe(true);
+    fireEvent.change(startInput, { target: { value: "2026-11-01T01:45" } });
+    fireEvent.change(offset, { target: { value: String(start) } });
+    fireEvent.click(screen.getByText("Copy transcript", { selector: "button" }));
+    expect(clipboard.writeText.mock.calls[0][0]).toContain("Synthetic line 1.");
+    expect(clipboard.writeText.mock.calls[0][0]).toContain("Synthetic line 2.");
+    expect(clipboard.writeText.mock.calls[0][0]).not.toContain("Synthetic line 3.");
   });
 });

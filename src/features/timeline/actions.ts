@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
+import { announceClipboardIntent, CLIPBOARD_INTENT } from "../../lib/clipboard";
 import { errorMessage } from "../../lib/ipc/backend";
 import type { SpeechEvent } from "../../lib/ipc/types";
 import { eventText, transcriptText } from "../../lib/time";
@@ -15,6 +16,7 @@ function useClipboard() {
   const toast = useToast();
   return useCallback(
     async (text: string, what: string) => {
+      announceClipboardIntent();
       if (!text) {
         toast.show({ level: "info", message: "No transcribed speech in this selection.", key: "copy" });
         return false;
@@ -32,71 +34,75 @@ function useClipboard() {
   );
 }
 
-/** A paged copy starts the clipboard write during the click so WebKit keeps user activation. */
+/** Copy loaded text in the click. A paged result requires a fresh clipboard gesture. */
 export function useHistoryCopy() {
   const toast = useToast();
   const copy = useClipboard();
   const pending = useRef<AbortController | null>(null);
-  const mounted = useRef(true);
+  const ready = useRef<{ text: string; what: string } | null>(null);
   const [busy, setBusy] = useState(false);
+  const [prepared, setPrepared] = useState(false);
 
-  useEffect(() => {
-    mounted.current = true;
-    return () => {
-      mounted.current = false;
-      pending.current?.abort();
-    };
+  const cancelCopy = useCallback(() => {
+    pending.current?.abort();
+    pending.current = null;
+    ready.current = null;
+    setBusy(false);
+    setPrepared(false);
   }, []);
 
-  const copyHistory = async (read: (signal: AbortSignal) => Promise<string>, what: string) => {
-    if (pending.current) return false;
+  useEffect(() => {
+    const onVisibility = () => { if (document.hidden) cancelCopy(); };
+    window.addEventListener(CLIPBOARD_INTENT, cancelCopy);
+    window.addEventListener("copy", cancelCopy, true);
+    window.addEventListener("cut", cancelCopy, true);
+    window.addEventListener("blur", cancelCopy);
+    document.addEventListener("visibilitychange", onVisibility);
+    return () => {
+      cancelCopy();
+      window.removeEventListener(CLIPBOARD_INTENT, cancelCopy);
+      window.removeEventListener("copy", cancelCopy, true);
+      window.removeEventListener("cut", cancelCopy, true);
+      window.removeEventListener("blur", cancelCopy);
+      document.removeEventListener("visibilitychange", onVisibility);
+    };
+  }, [cancelCopy]);
+
+  const copyHistory = async (read: (signal: AbortSignal) => string | Promise<string>, what: string, request?: AbortSignal) => {
+    announceClipboardIntent();
+    if (request?.aborted) return false;
     const controller = new AbortController();
     const { signal } = controller;
-    pending.current = controller;
-    setBusy(true);
+    const cancelRequest = () => { if (pending.current === controller) cancelCopy(); };
+    request?.addEventListener("abort", cancelRequest, { once: true });
     try {
-      const text = Promise.resolve().then(() => read(signal));
-      let write = Promise.resolve(false);
-      if (typeof ClipboardItem !== "undefined" && navigator.clipboard?.write) {
-        const blob = text.then((value) => {
-          signal.throwIfAborted();
-          if (!value) throw new Error("Empty transcript");
-          return new Blob([value], { type: "text/plain" });
-        });
-        // Observe both failures even if ClipboardItem construction or validation fails first.
-        void blob.catch(() => {});
-        try {
-          write = navigator.clipboard.write([new ClipboardItem({ "text/plain": blob })]).then(() => true, () => false);
-        } catch {
-          // The clipboard owner can retry with the prepared string below.
-        }
-      }
-      const value = await text;
+      const result = read(signal);
+      if (typeof result === "string") return copy(result, what);
+      pending.current = controller;
+      setBusy(true);
+      const value = await result;
       signal.throwIfAborted();
       if (!value) return copy(value, what);
-      const copied = await write;
-      signal.throwIfAborted();
-      if (!copied) {
-        toast.show({
-          level: "info",
-          message: "Transcript ready to copy.",
-          key: "copy",
-          action: { label: "Copy transcript", onClick: () => { if (mounted.current) void copy(value, what); } },
-        });
-        return true;
-      }
-      toast.show({ level: "success", message: `${what} copied`, duration: 2200, key: "copy" });
+      ready.current = { text: value, what };
+      setPrepared(true);
       return true;
     } catch {
       if (!signal.aborted) toast.show({ level: "error", message: "Couldn't read the transcript history. Try copying again.", key: "copy" });
       return false;
     } finally {
-      pending.current = null;
-      if (mounted.current) setBusy(false);
+      request?.removeEventListener("abort", cancelRequest);
+      if (pending.current === controller) {
+        pending.current = null;
+        setBusy(false);
+      }
     }
   };
 
-  return { busy, copyHistory };
+  const copyPrepared = () => {
+    const result = ready.current;
+    if (result) void copy(result.text, result.what);
+  };
+  return { busy, prepared, copyPrepared, copyHistory, cancelCopy };
 }
 
 export function useEventActions() {

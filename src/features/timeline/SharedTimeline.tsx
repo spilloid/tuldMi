@@ -50,7 +50,11 @@ function ClipPlayer({ id }: { id: string }) {
     onError={() => setError("This recording could not be played.")} /> : <p role="status">Loading audio...</p>;
 }
 
-function LibraryList({ query }: { query: string }) {
+function LibraryList({ query, filterPending, history }: {
+  query: string;
+  filterPending: boolean;
+  history: ReturnType<typeof useHistoryCopy>;
+}) {
   const [clips, setClips] = useState<Clip[]>([]);
   const [more, setMore] = useState(false);
   const [busy, setBusy] = useState(true);
@@ -58,7 +62,7 @@ function LibraryList({ query }: { query: string }) {
   const [playing, setPlaying] = useState<string | null>(null);
   const confirm = useConfirm();
   const generation = useRef(0);
-  const { busy: copyingHistory, copyHistory } = useHistoryCopy();
+  const { busy: copyingHistory, prepared, copyPrepared, copyHistory } = history;
 
   async function load(older: boolean) {
     const current = ++generation.current;
@@ -97,7 +101,7 @@ function LibraryList({ query }: { query: string }) {
     <div className="my-3 flex flex-wrap items-center justify-between gap-2">
       <span className="text-sm text-muted" role="status">{busy ? "Loading recordings..." : ""}</span>
       <div className="ml-auto flex flex-wrap items-center gap-1.5">
-        <TimeRangeCopy busy={copyingHistory} copyWindow={(window, what) => copyHistory(async (signal) => {
+        <TimeRangeCopy busy={copyingHistory} disabled={busy || filterPending} copyPrepared={prepared ? copyPrepared : undefined} copyWindow={(window, what, request) => copyHistory(async (signal) => {
           const selected = await loadHistoryWindow(window, async (cursor) => {
             const page = await listClips(query, cursor.before, cursor.beforeId);
             return { items: page.clips, more: page.more };
@@ -105,7 +109,7 @@ function LibraryList({ query }: { query: string }) {
           return selected.filter((clip) => clip.transcript.trim()).map((clip) =>
             `[${stamp(clip.started)}] ${clip.device} · ${clip.source === "mic" ? "Microphone" : "System audio"}: ${clip.transcript.trim()}`
           ).join("\n");
-        }, what)} />
+        }, what, request)} />
         <Button variant="ghost" size="sm" disabled={busy} onClick={() => void load(false)}>Refresh</Button>
       </div>
     </div>
@@ -132,20 +136,31 @@ function LibraryList({ query }: { query: string }) {
   </>;
 }
 
+function SharedLibrary() {
+  const [search, setSearch] = useState("");
+  const query = useDebouncedValue(search.trim(), 250);
+  const history = useHistoryCopy();
+  return <>
+    <input type="search" value={search} maxLength={200} aria-label="Search shared transcripts" placeholder="Search shared transcripts"
+      onChange={(event) => {
+        const next = event.target.value;
+        if (next.trim() !== search.trim()) history.cancelCopy();
+        setSearch(next);
+      }} className="w-full rounded-md border border-line bg-sunken px-3 py-2" />
+    <LibraryList key={query} query={query} filterPending={search.trim() !== query} history={history} />
+  </>;
+}
+
 export function SharedTimeline() {
   const backend = useBackend();
   const { settings } = useSettings();
-  const [search, setSearch] = useState("");
-  const query = useDebouncedValue(search.trim(), 250);
   const config = settings?.remoteTranscription;
   return <section className="min-h-0 flex-1 overflow-y-auto px-6 py-6 text-text">
     <div className="mx-auto max-w-3xl">
       <h1 className="mb-5 font-display text-3xl">Shared timeline</h1>
-      {backend.kind === "tauri" && config && config.authentication !== "apiKey" ? <>
-        <input type="search" value={search} maxLength={200} aria-label="Search shared transcripts" placeholder="Search shared transcripts"
-          onChange={(e) => setSearch(e.target.value)} className="w-full rounded-md border border-line bg-sunken px-3 py-2" />
-        <LibraryList key={JSON.stringify([config.endpoint, config.issuer, config.clientId, query])} query={query} />
-      </> : <>
+      {backend.kind === "tauri" && config && config.authentication !== "apiKey" ? (
+        <SharedLibrary key={JSON.stringify([config.endpoint, config.issuer, config.clientId])} />
+      ) : <>
         <p className="mb-3 text-muted">Choose your Authentik server in the desktop app to see recordings from your laptops.</p>
         <Button variant="secondary" onClick={() => navigate("/settings/transcription")}>Transcription settings</Button>
       </>}

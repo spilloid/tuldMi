@@ -54,7 +54,8 @@ In Settings > Transcription choose **Your server**, check **Keep queued and futu
 
 **Copy last 30 min** and **Copy time range…** read matching clips across shared history,
 including clips beyond the visible page. Copied lines include the capture time, laptop and
-audio source. An active search filters the copied transcript.
+audio source. An active search filters the copied transcript. Once the shared history is ready,
+use **Copy prepared transcript**.
 
 Sharing sends speech to `/v1/library/transcriptions`. The worker stores the WAV, transcript, capture metadata and search index in a SQLite transaction on the library PVC. A receipt for the original event UUID allows the desktop to finish its job. A retry after a lost response returns the existing result. The normal transcription endpoint continues to use temporary audio.
 
