@@ -30,8 +30,12 @@ concurrency:
 jobs:
   build:
     name: ARM64 clippy, tests, disk image
-    # Intel preview prereleases publish their x86_64 artifacts separately.
-    if: github.event_name != 'release' || !(github.event.release.prerelease && startsWith(github.event.release.tag_name, 'intel-preview-'))
+    # Preview prereleases attach separately verified artifacts.
+    if: >-
+      github.event_name != 'release' ||
+      !(github.event.release.prerelease &&
+        (startsWith(github.event.release.tag_name, 'intel-preview-') ||
+         startsWith(github.event.release.tag_name, 'shared-library-preview-')))
     runs-on: ${{ github.event_name == 'workflow_dispatch' && inputs.runner || 'macos-15' }}
     timeout-minutes: 75
     env:
