@@ -52,6 +52,11 @@ Use a shared-library desktop build (v0.7.0 preview or later). Preview installers
 
 In Settings > Transcription choose **Your server**, check **Keep queued and future speech in my shared library**, enter a distinct laptop name, enable server uploads, and sign in with the same Authentik account on each laptop. Open **Shared timeline** in the navigation rail to search transcripts and play or delete shared clips. Each clip shows the original capture time, source and laptop. Use Refresh for new arrivals and Older recordings for more history. Completed local history is outside the upload queue.
 
+**Copy last 30 min** and **Copy time range…** read matching clips across shared history,
+including clips beyond the visible page. Copied lines include the capture time, laptop and
+audio source. An active search filters the copied transcript. Once the shared history is ready,
+use **Copy prepared transcript**.
+
 Sharing sends speech to `/v1/library/transcriptions`. The worker stores the WAV, transcript, capture metadata and search index in a SQLite transaction on the library PVC. A receipt for the original event UUID allows the desktop to finish its job. A retry after a lost response returns the existing result. The normal transcription endpoint continues to use temporary audio.
 
 Local retention sets the audio cache on each laptop. Pending uploads survive automatic cleanup. Quiet clips and music skipped by the desktop follow their local grace periods. `TULDMI_LIBRARY_RETENTION_DAYS` controls the shared audio **and** transcript from the date the server receives the clip. Zero keeps them until deletion. When positive, cleanup runs on startup and hourly. Deleting a shared copy removes it from every signed-in laptop's shared view. Local deletions and local cache eviction apply to that laptop.

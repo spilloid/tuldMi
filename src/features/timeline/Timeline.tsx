@@ -2,15 +2,19 @@ import { AnimatePresence, motion } from "motion/react";
 import { ArrowDown, ChevronRight, Copy, Loader2, Music, X } from "lucide-react";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import type { SpeechEvent } from "../../lib/ipc/types";
+import { Button } from "../../components/ui/Button";
 import type { Conversation } from "../../lib/time";
-import { buildTimeline, clock, dayKey, dayLabel, humanDuration, participants, speakerKeys, speakerOrder, startOfDay } from "../../lib/time";
+import { buildTimeline, clock, dayKey, dayLabel, humanDuration, participants, speakerKeys, speakerOrder, startOfDay, transcriptText } from "../../lib/time";
+import { isMac } from "../../lib/platform";
 import { DayIndex } from "./DayIndex";
 import { isTypingTarget, overlayOpen, plain } from "../../lib/keys";
 import { transition, useReducedMotion } from "../../lib/motion";
 import { useBackend, useStatus, useTimeline } from "../../state/hooks";
 import { useUi } from "../../state/ui";
 import { EventRow, MusicKept, isMusic } from "./EventRow";
-import { useEventActions } from "./actions";
+import { useEventActions, useHistoryCopy } from "./actions";
+import { loadConversation, loadLocalWindow } from "./copyHistory";
+import { TimeRangeCopy } from "./TimeRangeCopy";
 import { TimelineEmpty } from "./TimelineEmpty";
 import { QueueNotice } from "./QueueNotice";
 
@@ -32,10 +36,24 @@ export function Timeline({ routeEventId }: { routeEventId?: string }) {
   const anchor = useRef<{ firstId: string; height: number; top: number } | null>(null);
 
   const rows = useMemo(() => buildTimeline(events), [events]);
+  const latest = rows.findLast((row) => row.kind === "conversation");
+  const selectedConversation = useMemo(() => ui.selectedId
+    ? rows.find((row) => row.kind === "conversation" && row.conversation.events.some((ev) => ev.id === ui.selectedId))
+    : undefined, [rows, ui.selectedId]);
+  const conversationToCopy = selectedConversation ?? latest;
   const flat = useMemo(() => events.map((e) => e.id), [events]);
   const actions = useEventActions();
+  const backend = useBackend();
+  const { busy: copyingHistory, prepared, copyPrepared, copyHistory } = useHistoryCopy();
+  // The store keeps one contiguous suffix; a strictly earlier event also covers same-time ties.
+  const hasLoadedSince = (from: number) =>
+    !loading && !error && (!hasMore || (events[0]?.startedAt ?? Infinity) < from);
+  const copyWhole = (conversation: Conversation) =>
+    copyHistory((signal) => hasLoadedSince(startOfDay(conversation.startedAt))
+      ? transcriptText(conversation.events)
+      : loadConversation(backend, conversation, signal).then(transcriptText), "Conversation");
 
-  // Shift+click range: every event between the anchor and the target, in timeline order.
+  // Row selection spans every event between the anchor and the target, in timeline order.
   const range = useMemo(() => {
     if (!ui.rangeAnchor || !ui.rangeTo) return null;
     const a = flat.indexOf(ui.rangeAnchor);
@@ -44,12 +62,11 @@ export function Timeline({ routeEventId }: { routeEventId?: string }) {
     return events.slice(Math.min(a, b), Math.max(a, b) + 1);
   }, [ui.rangeAnchor, ui.rangeTo, flat, events]);
   const rangeIds = useMemo(() => new Set(range?.map((e) => e.id) ?? []), [range]);
-  const rangeRef = useRef(range);
-  rangeRef.current = range;
   const copyRange = useCallback(async () => {
-    const r = rangeRef.current;
-    if (r?.length) await actions.copyTranscript(r, r.length === 1 ? "Event" : `${r.length} events`);
-  }, [actions]);
+    if (range?.length) await actions.copyTranscript(range, range.length === 1 ? "Event" : `${range.length} events`);
+  }, [range, actions]);
+  const copyRef = useRef({ range, copyRange });
+  copyRef.current = { range, copyRange };
 
   // ---- scroll bookkeeping ------------------------------------------------------------------
 
@@ -162,23 +179,27 @@ export function Timeline({ routeEventId }: { routeEventId?: string }) {
     const onKey = (e: KeyboardEvent) => {
       if (e.defaultPrevented || isTypingTarget(e.target) || overlayOpen()) return;
       const u = uiRef.current;
+      const { range, copyRange } = copyRef.current;
+      const selectingText = !!window.getSelection()?.toString();
       // A range is selected: Ctrl/⌘+C copies it (unless the user selected text), Escape clears.
-      if (rangeRef.current && (e.ctrlKey || e.metaKey) && !e.altKey && !e.shiftKey && e.key.toLowerCase() === "c" && !window.getSelection()?.toString()) {
+      if (range && (e.ctrlKey || e.metaKey) && !e.altKey && !e.shiftKey && e.key.toLowerCase() === "c" && !selectingText) {
         e.preventDefault();
         void copyRange();
         return;
       }
-      if (rangeRef.current && e.key === "Escape") {
+      if (u.rangeAnchor && e.key === "Escape" && !selectingText) {
         e.preventDefault();
         u.clearRange();
         return;
       }
-      if (plain(e) && (e.key === "j" || e.key === "k")) {
+      const key = e.key.toLowerCase();
+      if (plain(e, true) && !selectingText && (key === "j" || key === "k")) {
         if (!flat.length) return;
         e.preventDefault();
         const i = u.selectedId ? flat.indexOf(u.selectedId) : -1;
-        const next = i < 0 ? flat.length - 1 : Math.max(0, Math.min(flat.length - 1, i + (e.key === "j" ? 1 : -1)));
-        u.select(flat[next], { reveal: true });
+        const next = i < 0 ? flat.length - 1 : Math.max(0, Math.min(flat.length - 1, i + (key === "j" ? 1 : -1)));
+        if (e.shiftKey) u.selectRange(flat[next], { reveal: true });
+        else u.select(flat[next], { reveal: true });
       } else if (plain(e) && e.key === "Enter" && u.selectedId && !(e.target as HTMLElement).closest?.("[role=button],button")) {
         e.preventDefault();
         u.toggleExpanded(u.selectedId);
@@ -189,7 +210,6 @@ export function Timeline({ routeEventId }: { routeEventId?: string }) {
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [flat, backToLive]);
 
   const onSelect = useCallback((id: string) => uiRef.current.select(id), []);
@@ -207,12 +227,36 @@ export function Timeline({ routeEventId }: { routeEventId?: string }) {
   return (
     <div className="relative flex min-h-0 flex-1 flex-col">
       <QueueNotice />
+      {events.length > 0 && (
+        <div className="mx-auto flex w-full max-w-[820px] justify-end px-6 pt-2 max-[1100px]:px-4">
+          <TimeRangeCopy
+            busy={copyingHistory}
+            copyPrepared={prepared ? copyPrepared : undefined}
+            copyWindow={({ from, to }, label, request) => copyHistory((signal) => hasLoadedSince(from)
+              ? transcriptText(events.filter((ev) => ev.startedAt >= from && ev.startedAt < to))
+              : loadLocalWindow(backend, { from, to }, signal).then(transcriptText), label, request)}
+          >
+            {conversationToCopy?.kind === "conversation" && (
+              <Button
+                size="sm"
+                variant="ghost"
+                icon={<Copy size={14} aria-hidden />}
+                disabled={copyingHistory}
+                onClick={() => void copyWhole(conversationToCopy.conversation)}
+              >
+                {selectedConversation ? "Copy selected conversation" : "Copy latest conversation"}
+              </Button>
+            )}
+          </TimeRangeCopy>
+        </div>
+      )}
       <div className="relative flex min-h-0 flex-1 flex-col">
       <div
         ref={scroller}
         onScroll={onScroll}
         className="min-h-0 flex-1 overflow-y-auto overscroll-contain [scrollbar-gutter:stable]"
         role="feed"
+        tabIndex={0}
         aria-busy={loading}
         aria-label="Conversation timeline"
       >
@@ -246,6 +290,8 @@ export function Timeline({ routeEventId }: { routeEventId?: string }) {
                 onSelect={onSelect}
                 onToggle={onToggle}
                 onRange={onRange}
+                copyingHistory={copyingHistory}
+                onCopy={() => void copyWhole(row.conversation)}
               />
             );
           })}
@@ -257,7 +303,7 @@ export function Timeline({ routeEventId }: { routeEventId?: string }) {
       </div>
 
       <AnimatePresence>
-        {range && range.length > 1 && (
+        {range && (
           <motion.div
             initial={reduced ? { opacity: 0 } : { opacity: 0, y: 8 }}
             animate={{ opacity: 1, y: 0 }}
@@ -265,20 +311,20 @@ export function Timeline({ routeEventId }: { routeEventId?: string }) {
             transition={transition.panel}
             className="pointer-events-none absolute inset-x-0 bottom-14 z-20 flex justify-center"
           >
-            <div role="toolbar" aria-label="Selected events" className="pointer-events-auto inline-flex h-9 items-center gap-1 rounded-full border border-line bg-overlay pl-3.5 pr-1 text-sm text-text shadow-2">
-              <span className="tnum font-medium">{range.length} events</span>
+            <div role="group" aria-label="Selected events" className="pointer-events-auto inline-flex h-9 items-center gap-1 rounded-full border border-line bg-overlay pl-3.5 pr-1 text-sm text-text shadow-2">
+              <span role="status" className="tnum font-medium">{range.length} {range.length === 1 ? "event" : "events"} selected</span>
               <span className="text-faint" aria-hidden>·</span>
               <span className="tnum text-muted">
-                {clock(range[0].startedAt)}–{clock(range[range.length - 1].endedAt)}
+                {clock(range[0].startedAt)}–{clock(range.reduce((end, ev) => Math.max(end, ev.endedAt), range[0].endedAt))}
               </span>
               <button
                 type="button"
                 onClick={() => void copyRange()}
-                className="ml-1.5 inline-flex h-7 items-center gap-1.5 rounded-full bg-accent px-3 font-medium text-on-accent hover:bg-accent-strong"
+                className="ml-1.5 inline-flex h-7 items-center gap-1.5 rounded-full bg-accent px-3 font-medium text-on-accent hover:bg-accent-strong disabled:opacity-45"
               >
                 <Copy size={13} aria-hidden />
                 Copy
-                <span className="kbd !h-[18px] !border-transparent !bg-[color-mix(in_oklch,white,transparent_80%)] !text-[10px] !text-on-accent">{navigator.platform.startsWith("Mac") ? "⌘C" : "Ctrl+C"}</span>
+                <span aria-hidden className="kbd !h-[18px] !border-transparent !bg-[color-mix(in_oklch,white,transparent_80%)] !text-[10px] !text-on-accent">{isMac() ? "⌘C" : "Ctrl+C"}</span>
               </button>
               <button
                 type="button"
@@ -371,6 +417,8 @@ function ConversationBlock({
   onSelect,
   onToggle,
   onRange,
+  copyingHistory,
+  onCopy,
 }: {
   conversation: Conversation;
   selectedId: string | null;
@@ -381,38 +429,15 @@ function ConversationBlock({
   onSelect: (id: string) => void;
   onToggle: (id: string) => void;
   onRange: (id: string) => void;
+  copyingHistory: boolean;
+  onCopy: () => void;
 }) {
-  const actions = useEventActions();
-  const backend = useBackend();
   const order = useMemo(() => speakerOrder(c.events), [c.events]);
-  // The whole conversation, including any part not loaded (an unloaded long event can even
-  // join groups that look separate): a conversation never crosses local midnight, so fetch
-  // that whole day and group it the way the timeline does.
-  const copyConversation = async () => {
-    const dayStart = startOfDay(c.startedAt);
-    const dayEnd = startOfDay(dayStart + 36 * 3_600_000);
-    const day = [];
-    let cursor = { before: dayEnd, beforeId: "" };
-    for (;;) {
-      const page = await backend.listEvents(cursor, 200);
-      day.push(...page.filter((e) => e.startedAt >= dayStart));
-      const oldest = page[page.length - 1];
-      if (page.length < 200 || !oldest || oldest.startedAt < dayStart) break;
-      cursor = { before: oldest.startedAt, beforeId: oldest.id };
-    }
-    // The fetched day already holds the loaded events; one copy each (fresh ones win).
-    const byId = new Map([...c.events, ...day].map((e) => [e.id, e]));
-    const rows = buildTimeline([...byId.values()]);
-    const mine = new Set(c.events.map((e) => e.id));
-    const whole = rows.find((r) => r.kind === "conversation" && r.conversation.events.some((e) => mine.has(e.id)));
-    await actions.copyTranscript(whole?.kind === "conversation" ? whole.conversation.events : c.events, "Conversation");
-  };
   const who = participants(c.events);
   const whoText = who.length > 1 ? `${who.slice(0, -1).join(", ")} & ${who[who.length - 1]}` : who.join("");
   const dur = c.endedAt - c.startedAt;
-  const copyable = c.events.some((e) => e.segments.some((s) => s.text.trim()));
   return (
-    <section aria-label={`Conversation at ${clock(c.startedAt)}`} className="group/conv mb-2">
+    <section aria-label={`Conversation at ${clock(c.startedAt)}`} className="mb-2">
       <div className="grid grid-cols-[56px_1fr] items-center pb-1 pt-2">
         <span />
         <div className="flex min-h-6 items-center gap-2 pl-[2px] text-xs text-faint">
@@ -423,16 +448,15 @@ function ConversationBlock({
           <span>{c.events.length === 1 ? humanDuration(dur) : `${humanDuration(dur)}, ${c.events.length} events`}</span>
           <span aria-hidden>·</span>
           <span className="min-w-0 truncate">{whoText}</span>
-          {copyable && (
-            <button
-              type="button"
-              onClick={() => void copyConversation().catch(() => actions.copyTranscript(c.events, "Loaded part of the conversation"))}
-              className="ml-auto inline-flex h-6 shrink-0 items-center gap-1.5 rounded-md px-2 text-xs text-muted opacity-0 transition-opacity hover:bg-hover hover:text-text focus-visible:opacity-100 group-hover/conv:opacity-100"
-            >
-              <Copy size={12} aria-hidden />
-              Copy conversation
-            </button>
-          )}
+          <button
+            type="button"
+            disabled={copyingHistory}
+            onClick={onCopy}
+            className="ml-auto inline-flex h-6 shrink-0 items-center gap-1.5 rounded-md px-2 text-xs text-muted hover:bg-hover hover:text-text disabled:opacity-45"
+          >
+            <Copy size={12} aria-hidden />
+            Copy conversation
+          </button>
         </div>
       </div>
       <div className="flex flex-col gap-px">

@@ -22,7 +22,7 @@ interface Props {
   showLabel: boolean;
   showTime: boolean;
   selected: boolean;
-  /** Inside the Shift+click range being copied. */
+  /** Inside the selected transcript range. */
   inRange: boolean;
   /** The conversation's separated speakers by first appearance (picks each one's colour). */
   speakerOrder: Map<string, number>;
@@ -45,15 +45,17 @@ export const EventRow = memo(function EventRow({ ev, showLabel, showTime, select
   const runs = speakerRuns(ev);
   const separated = isSeparated(ev);
 
+  const allowRowAction = (e: MouseEvent) =>
+    !(e.target as HTMLElement).closest("button, a, input, textarea, select, [contenteditable=true], [role=slider]") &&
+    !window.getSelection()?.toString();
+
   const onClick = (e: MouseEvent) => {
-    if ((e.target as HTMLElement).closest("button, a, [role=slider]")) return;
+    if (!allowRowAction(e)) return;
     // Shift+click: extend the range to copy (from the selected event to this one).
     if (e.shiftKey) {
-      window.getSelection()?.removeAllRanges();
       onRange(ev.id);
       return;
     }
-    if (window.getSelection()?.toString()) return; // user is selecting text
     onSelect(ev.id);
     onToggle(ev.id);
   };
@@ -68,9 +70,8 @@ export const EventRow = memo(function EventRow({ ev, showLabel, showTime, select
         selected || inRange ? "bg-selected" : "hover:bg-hover"
       } transition-colors duration-[140ms]`}
       // Keep Shift+click from starting a text selection across rows.
-      onMouseDown={(e) => e.shiftKey && e.preventDefault()}
+      onMouseDown={(e) => e.shiftKey && allowRowAction(e) && e.preventDefault()}
       onClick={onClick}
-      aria-selected={inRange || undefined}
     >
       <div className="select-none pr-3 pt-[9px] text-right font-mono text-[11px] leading-[20px] text-faint tnum">
         <Tooltip content={new Date(ev.startedAt).toLocaleString()} side="left" delay={700}>
@@ -84,6 +85,7 @@ export const EventRow = memo(function EventRow({ ev, showLabel, showTime, select
             tabIndex={selected ? 0 : -1}
             aria-expanded={expanded}
             aria-label={`${runs[0]?.label ?? sourceLabel(ev)} at ${clock(ev.startedAt)}: ${summaryText(ev)}`}
+            aria-description={inRange ? "Selected for copy" : undefined}
             onKeyDown={(e) => {
               if (e.target !== e.currentTarget) return;
               if (e.key === "Enter") {

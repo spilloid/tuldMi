@@ -11,6 +11,7 @@ export function Dialog({
   width = 460,
   hideClose,
   initialFocus,
+  onCloseAutoFocus,
 }: {
   open: boolean;
   onOpenChange: (v: boolean) => void;
@@ -20,12 +21,14 @@ export function Dialog({
   width?: number;
   hideClose?: boolean;
   initialFocus?: () => HTMLElement | null;
+  onCloseAutoFocus?: (event: Event) => void;
 }) {
   return (
     <RD.Root open={open} onOpenChange={onOpenChange}>
       <RD.Portal>
         <RD.Overlay className="tm-scrim fixed inset-0 z-[60]" />
         <RD.Content
+          onCloseAutoFocus={onCloseAutoFocus}
           onOpenAutoFocus={(e) => {
             // Focus the requested control, or the dialog itself — not the close button,
             // whose focus ring would read as a selected state on open.

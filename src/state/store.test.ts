@@ -36,7 +36,7 @@ function fakeBackend(count: number) {
       if (control.gate) await control.gate;
       if (control.fail) throw new Error("offline");
       return (taken ?? events)
-        .filter((e) => !cursor || compareEvents(e, { startedAt: cursor.before, id: cursor.beforeId }) < 0)
+        .filter((e) => !cursor || compareEvents(e, { startedAt: cursor.before, id: cursor.beforeId ?? "" }) < 0)
         .sort((a, b) => compareEvents(b, a))
         .slice(0, limit);
     },

@@ -21,6 +21,7 @@ const VERSION = "1.13.8";
 const ARCHIVES = {
   "win32-x64": ["win-x64-static-MT-Release-no-tts-lib", "f0aa074ddc39553b30208b53e84c12275d09702911c9faa8d34fa932428e4641"],
   "darwin-arm64": ["osx-arm64-static-no-tts-lib", "3d7f9b8a496694af13d9802c33b8133231e397bdef302f543d19468765e83136"],
+  "darwin-x64": ["osx-x64-static-no-tts-lib", "8ffc3ede9f997fec547b5c99b8e2073b8e04fd48a5f65e1a6d5d314ad0106ad9"],
   "linux-x64": ["linux-x64-static-no-tts-lib", "36f2ebd0b9aa09248ff6461a30dcb7edfe7eecf2deb67dfb0ceb3aaf4906051f"],
 };
 /** Libraries sherpa-onnx-sys always links that only the TTS build has. */
