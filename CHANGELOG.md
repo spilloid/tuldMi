@@ -2,6 +2,12 @@
 
 All notable changes to tuldMi are documented here. Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions follow [SemVer](https://semver.org/).
 
+## [Unreleased]
+
+### Security
+
+- Raised the frontend Vite minimum to 8.3.7 for [CVE-2026-140097](docs/security/CVE-2026-140097.md).
+
 ## 0.7.0 shared-library preview — 2026-12-05
 
 - Optional Authentik-backed shared storage combines acknowledged transcriptions from multiple
