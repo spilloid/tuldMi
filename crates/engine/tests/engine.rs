@@ -82,7 +82,9 @@ fn onboarded(engine: &Engine, mic: bool, system: bool) {
 fn records_speech_from_mic_into_store_and_audio_file() {
     let dir = tempfile::tempdir().unwrap();
     let sink = Arc::new(Collect::default());
-    let provider = Arc::new(FakeProvider::new().with_source(Source::Mic, FakeSource::mono_16k(speech_clip())));
+    // The level meter samples on a wall clock. An unpaced clip can finish between ticks.
+    let mic = FakeSource { realtime: true, ..FakeSource::mono_16k(speech_clip()) };
+    let provider = Arc::new(FakeProvider::new().with_source(Source::Mic, mic));
     let engine = Engine::start_with_provider(config(dir.path()), sink.clone(), provider).unwrap();
     onboarded(&engine, true, false);
     assert_eq!(engine.status().state, CaptureState::Stopped);

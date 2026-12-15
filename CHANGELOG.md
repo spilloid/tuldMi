@@ -4,7 +4,13 @@ All notable changes to tuldMi are documented here. Format: [Keep a Changelog](ht
 
 ## [Unreleased]
 
+## 0.7.0 shared-library preview — 2026-12-15
+
 ### Security
+
+- Refreshed shared-library worker dependencies for token verification, multipart uploads and outbound requests.
+- Moved the recording and speaker stores to rusqlite 0.41.1. Back up the closed library before installing this preview and check playback before resuming capture.
+- Paced the synthetic microphone test to exercise the real-time level meter.
 
 - Raised the frontend Vite minimum to 8.3.7 for [CVE-2026-140097](docs/security/CVE-2026-140097.md).
 

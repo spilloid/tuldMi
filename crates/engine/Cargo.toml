@@ -25,7 +25,7 @@ tracing.workspace = true
 uuid.workspace = true
 cpal = "0.18"
 rubato = "5"
-rusqlite = { version = "0.40", features = ["bundled"] }
+rusqlite = { version = "0.41", features = ["bundled"] }
 opus = "0.4"
 ogg = "0.9"
 crossbeam-channel = "0.5"
