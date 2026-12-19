@@ -1,14 +1,15 @@
 <!doctype html>
 <html lang="en">
 <head>
+  <link rel="canonical" href="https://spillerstech.us/tuldMi/">
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>tuldMi: your conversations, remembered</title>
   <meta name="description" content="tuldMi listens to the microphone and system audio you allow, keeps only the speech, transcribes it on your own computer, and gives you a calm, searchable timeline of what was said. Local GPU transcription by default; optional uploads only when enabled. No telemetry. Free and MIT licensed, for Windows and Apple Silicon Macs.">
   <meta property="og:title" content="tuldMi: your conversations, remembered.">
   <meta property="og:description" content="A private, searchable timeline of what was said, transcribed on your own computer. Only speech is kept; uploading speech requires explicit opt-in. Free, MIT licensed, Windows 11 and Apple Silicon Macs.">
-  <meta property="og:url" content="https://spilloid.github.io/tuldMi/">
-  <meta property="og:image" content="https://spilloid.github.io/tuldMi/screenshots/timeline-dark.png">
+  <meta property="og:url" content="https://spillerstech.us/tuldMi/">
+  <meta property="og:image" content="https://spillerstech.us/tuldMi/screenshots/timeline-dark.png">
   <meta name="theme-color" content="#f4efe6" media="(prefers-color-scheme: light)">
   <meta name="theme-color" content="#16130f" media="(prefers-color-scheme: dark)">
   <link rel="icon" href="assets/tuldmi.svg" type="image/svg+xml">
@@ -25,7 +26,7 @@
         <a class="hide-sm" href="#how">How it works</a>
         <a class="hide-sm" href="#privacy">Privacy</a>
         <a href="guide.html">Docs</a>
-        <a class="nav-cta" href="https://github.com/spilloid/tuldMi">GitHub <span aria-hidden="true">&#8599;</span></a>
+        <a class="nav-cta" href="https://github.com/Spillers-Technology/tuldMi">GitHub <span aria-hidden="true">&#8599;</span></a>
       </nav>
     </div>
   </header>
@@ -40,11 +41,11 @@
         <div class="hero-copy">
           <p class="lead">tuldMi sits quietly in your tray or menu bar, keeps only the <em>speech</em> from your microphone and your computer&rsquo;s audio, and transcribes it right on your computer. The detail from Tuesday&rsquo;s call is a few keystrokes away, and none of it leaves your device unless you enable server uploads or connect an AI assistant.</p>
           <div class="actions">
-            <a class="button primary" href="https://github.com/spilloid/tuldMi/releases/latest">
+            <a class="button primary" href="https://github.com/Spillers-Technology/tuldMi/releases/latest">
               <svg aria-hidden="true" viewBox="0 0 24 24" width="18" height="18"><path d="M12 4v11m0 0-4.5-4.5M12 15l4.5-4.5M5 19.5h14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
               Download for Windows
             </a>
-            <a class="button ghost" href="https://github.com/spilloid/tuldMi/releases/latest">
+            <a class="button ghost" href="https://github.com/Spillers-Technology/tuldMi/releases/latest">
               <svg aria-hidden="true" viewBox="0 0 24 24" width="18" height="18"><path d="M12 4v11m0 0-4.5-4.5M12 15l4.5-4.5M5 19.5h14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
               Download for Mac
             </a>
@@ -275,7 +276,7 @@
         <div><p class="eyebrow">Download</p><h2 id="download-title">Installed in<br><em>a minute.</em></h2></div>
         <p>Windows uses a signed per-user installer. macOS uses a disk image for your Mac&rsquo;s processor.</p>
       </div>
-      <p>Looking for the v0.7.0 shared library preview? The <a href="https://github.com/spilloid/tuldMi/blob/main/docs/SERVER.md">homelab setup guide</a> covers the preview client. The download buttons open the latest standard release. Intel Mac users on macOS 15.4 or later can get the <a href="https://github.com/spilloid/tuldMi/releases/tag/intel-preview-0.7.0-20261205">separate Intel preview</a> with its own checksum.</p>
+      <p>Looking for the v0.7.0 shared library preview? The <a href="https://github.com/Spillers-Technology/tuldMi/blob/main/docs/SERVER.md">homelab setup guide</a> covers the preview client. The download buttons open the latest standard release. Intel Mac users on macOS 15.4 or later can get the <a href="https://github.com/Spillers-Technology/tuldMi/releases/tag/intel-preview-0.7.0-20261205">separate Intel preview</a> with its own checksum.</p>
       <div class="install">
         <ol class="install-steps">
           <li><h3>Download</h3><p>the x64 Vulkan installer for Windows or the disk image for your Mac, along with its <code>.sha256</code> file.</p></li>
@@ -290,15 +291,15 @@ Get-AuthenticodeSignature $installer
 Get-FileHash $installer</pre>
 <pre class="verify" aria-label="Terminal command to verify the Mac download"><span class="c"># Mac, in Terminal, in your Downloads folder</span>
 shasum -a 256 -c tuldMi_*.dmg.sha256</pre>
-          <a class="button primary wide" href="https://github.com/spilloid/tuldMi/releases/latest">Get tuldMi for Windows <span aria-hidden="true">&darr;</span></a>
-          <a class="button ghost wide" href="https://github.com/spilloid/tuldMi/releases/latest">Get tuldMi for Apple Silicon <span aria-hidden="true">&darr;</span></a>
+          <a class="button primary wide" href="https://github.com/Spillers-Technology/tuldMi/releases/latest">Get tuldMi for Windows <span aria-hidden="true">&darr;</span></a>
+          <a class="button ghost wide" href="https://github.com/Spillers-Technology/tuldMi/releases/latest">Get tuldMi for Apple Silicon <span aria-hidden="true">&darr;</span></a>
           <table class="platforms">
             <caption class="sr-only">Platform support</caption>
             <tbody>
               <tr><th scope="row">Windows 11 x64</th><td class="yes">Supported</td></tr>
               <tr><th scope="row">Windows 10 x64</th><td>Unverified</td></tr>
               <tr><th scope="row">macOS 15.4+, Apple Silicon</th><td class="yes">Preview</td></tr>
-              <tr><th scope="row">macOS 15.4+, Intel</th><td class="yes"><a href="https://github.com/spilloid/tuldMi/releases/tag/intel-preview-0.7.0-20261205">Preview</a></td></tr>
+              <tr><th scope="row">macOS 15.4+, Intel</th><td class="yes"><a href="https://github.com/Spillers-Technology/tuldMi/releases/tag/intel-preview-0.7.0-20261205">Preview</a></td></tr>
               <tr><th scope="row">Linux</th><td>Not yet</td></tr>
             </tbody>
           </table>
@@ -315,12 +316,13 @@ shasum -a 256 -c tuldMi_*.dmg.sha256</pre>
         <p>Your conversations, remembered. Free and open source under the MIT license; models and libraries keep their own licenses.</p>
       </div>
       <nav aria-label="Footer">
+        <a href="https://spillerstech.us/#products">Spillers Technology</a>
         <a href="guide.html">Documentation</a>
         <a href="PRIVACY.html">Privacy</a>
         <a href="mcp.html">AI assistants (MCP)</a>
         <a href="MODELS.html">Models and licenses</a>
-        <a href="https://github.com/spilloid/tuldMi/blob/main/CHANGELOG.md">Changelog</a>
-        <a href="https://github.com/spilloid/tuldMi">Source on GitHub</a>
+        <a href="https://github.com/Spillers-Technology/tuldMi/blob/main/CHANGELOG.md">Changelog</a>
+        <a href="https://github.com/Spillers-Technology/tuldMi">Source on GitHub</a>
       </nav>
       <p class="sibling">For what you <em>saw</em>, not just what you heard: <a href="https://spilloid.github.io/rsRewind/">rsRewind</a>, tuldMi&rsquo;s sibling for screen memory.</p>
     </div>

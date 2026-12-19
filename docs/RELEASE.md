@@ -61,7 +61,7 @@ is a v0.1.x item.
 
 ## Publish
 
-Only with the operator's explicit go-ahead, to `github.com/spilloid/tuldMi`:
+Only with the operator's explicit go-ahead, to `github.com/Spillers-Technology/tuldMi`:
 
 ```
 git tag -a v<version> -m "tuldMi v<version>"

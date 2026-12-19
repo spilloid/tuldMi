@@ -25,7 +25,7 @@ searchable, playable timeline of what was said.
 
 ## Elsewhere
 
-- [Releases and downloads](https://github.com/spilloid/tuldMi/releases)
-- [Changelog](https://github.com/spilloid/tuldMi/blob/main/CHANGELOG.md)
-- [Contributing](https://github.com/spilloid/tuldMi/blob/main/CONTRIBUTING.md)
-- [Third-party notices](https://github.com/spilloid/tuldMi/blob/main/THIRD_PARTY_NOTICES.md)
+- [Releases and downloads](https://github.com/Spillers-Technology/tuldMi/releases)
+- [Changelog](https://github.com/Spillers-Technology/tuldMi/blob/main/CHANGELOG.md)
+- [Contributing](https://github.com/Spillers-Technology/tuldMi/blob/main/CONTRIBUTING.md)
+- [Third-party notices](https://github.com/Spillers-Technology/tuldMi/blob/main/THIRD_PARTY_NOTICES.md)

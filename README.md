@@ -1,5 +1,7 @@
 # tuldMi
 
+[Product site](https://spillerstech.us/tuldMi/) · [Guide](https://spillerstech.us/tuldMi/guide.html)
+
 **Your conversations, remembered.**
 
 tuldMi sits quietly in your system tray, listens to the microphone and system audio you allow,
@@ -80,7 +82,7 @@ what is **not** yet protected (no encryption at rest): [docs/PRIVACY.md](docs/PR
 ## Install
 
 **Windows:** download `tuldMi_<version>_x64-setup.exe` from the
-[latest release](https://github.com/spilloid/tuldMi/releases/latest) and run it (per-user install,
+[latest release](https://github.com/Spillers-Technology/tuldMi/releases/latest) and run it (per-user install,
 no admin rights needed). The installer, the app and the uninstaller are Authenticode-signed
 (`CN=Joseph Spillers`, Azure Artifact Signing, RFC 3161 timestamped). As a new publisher, SmartScreen
 may still show a reputation prompt for the first downloads. Verify a download with
